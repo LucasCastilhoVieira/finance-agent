@@ -1,0 +1,38 @@
+services:
+  api:
+    build: ./api
+    ports:
+      - "127.0.0.1:8000:8000"   # local only; remove the prefix to expose on the network
+    env_file:
+      - ./api/.env
+    environment:
+      MCP_PYTHON_PATH: /usr/local/bin/python3
+      MCP_SERVER_PATH: /app/mcp_server
+    volumes:
+      # The MCP server runs as a subprocess of the API and reads its own .env from here.
+      - ./mcp_server:/app/mcp_server:ro
+      - chroma_data:/app/chroma_db
+      - hf_cache:/app/.cache
+      - ./api/knowledge:/app/knowledge:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  discord_bot:
+    build: ./discord_bot
+    env_file:
+      - ./discord_bot/.env
+    environment:
+      API_URL: http://api:8000/agent/chat
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  chroma_data:
+  hf_cache:
